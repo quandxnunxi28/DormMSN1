@@ -1,13 +1,14 @@
-﻿using DormMS.Models;
+﻿using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
+using DormMS.Models;
 using DormMS.Service;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
-using System.Text;
 
 namespace DormMS.Controllers
 {
@@ -201,7 +202,17 @@ namespace DormMS.Controllers
 
                 var emailService = new EmailService();
                 emailService.SendOtp(email, otp);
-
+                var userr = new HostelUser
+                {
+                    Username = email,
+                    Name = email,
+                    Email = email,
+                    Password = "",
+                    Role = 2,
+                    Status = "Active"
+                };
+                _context.HostelUsers.Add(userr);
+                _context.SaveChanges();
                 // 👉 chuyển sang OTP page
                 return Redirect($"/otp.html?email={email}&newUser=true");
             }
@@ -211,7 +222,7 @@ namespace DormMS.Controllers
             // ===============================
             var token = GenerateJwt(user);
 
-            return Redirect($"/student.html?token={token}");
+            return Redirect($"/student.html?token={token}&role={user.RoleNavigation.RoleName}");
         }
 
         [HttpPost("logout")]
@@ -222,18 +233,19 @@ namespace DormMS.Controllers
             return Ok(new { message = "Đăng xuất thành công" });
         }
 
-
+        [Authorize(AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
         [Authorize]
         [HttpGet("me")]
         public IActionResult GetMe()
         {
-            var username = User.Identity?.Name;
+            var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
 
-            if (username == null)
+            if (userIdClaim == null)
                 return Unauthorized();
 
+            var userId = int.Parse(userIdClaim);
             var user = _context.HostelUsers
-                .FirstOrDefault(x => x.Username == username);
+                .FirstOrDefault(x => x.UserId == userId);
 
             if (user == null)
                 return NotFound();
@@ -245,6 +257,7 @@ namespace DormMS.Controllers
                 phone = user.Phone,
                 gender = user.Gender,
                 dob = user.Dob,
+                role = user.Role,
                 balance = 0
             });
         }
@@ -253,13 +266,14 @@ namespace DormMS.Controllers
         {
             var claims = new[]
             {
-            new Claim(ClaimTypes.Name, user.Username),
-            new Claim(ClaimTypes.Role, user.RoleNavigation.RoleName)
-        };
-
+                new Claim(ClaimTypes.NameIdentifier, user.UserId.ToString()),
+                new Claim(ClaimTypes.Name, user.Username),
+                new Claim(ClaimTypes.Role, user.RoleNavigation.RoleName),
+              
+             };
             var key = new SymmetricSecurityKey(
                 Encoding.UTF8.GetBytes(_config["Jwt:Key"])
-            );
+                );
 
             var token = new JwtSecurityToken(
                 claims: claims,

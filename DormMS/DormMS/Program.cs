@@ -1,14 +1,17 @@
+using System.Text;
 using DormMS.Models;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.OData;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using System.Text;
+using Microsoft.OData.Edm;
+using Microsoft.OData.ModelBuilder;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 
-builder.Services.AddControllers();
+
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -17,6 +20,15 @@ builder.Services.AddDbContext<DormMsnContext>(options =>
         builder.Configuration.GetConnectionString("MyCnn")));
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
+builder.Services.AddControllers()
+    .AddOData(opt => opt
+        .AddRouteComponents("api", GetEdmModel())
+        .Filter()
+        .Select()
+        .OrderBy()
+        .SetMaxTop(100)
+        .Count()
+    );
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -70,3 +82,9 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+static IEdmModel GetEdmModel()
+{
+    var builder = new ODataConventionModelBuilder();
+    builder.EntitySet<Payment>("payment");
+    return builder.GetEdmModel();
+}
